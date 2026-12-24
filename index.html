@@ -15,23 +15,31 @@
   </header>
 
   <div class="dashboard">
-    <div class="card" id="card-n64">
-      <h3>สถานี N.64 (บ้านผาขวาง)</h3>
-      <div class="value" id="wl-n64">กำลังโหลด...</div>
-      <div class="status" id="status-n64">-</div>
-    </div>
-    <div class="card" id="card-n1">
-      <h3>สถานี N.1 (เมืองน่าน)</h3>
-      <div class="value" id="wl-n1">กำลังโหลด...</div>
-      <div class="status" id="status-n1">-</div>
-    </div>
-    <div class="card">
-      <h3>อัปเดตล่าสุด</h3>
-      <div class="value" id="last-update">-</div>
-      <button onclick="loadData()">รีเฟรชทันที</button>
-    </div>
+  <div class="card">
+    <h3>สถานี N.64 (บ้านผาขวาง)</h3>
+    <div class="value" id="wl-n64">กำลังโหลด...</div>
+    <div class="status" id="status-n64">-</div>
   </div>
 
+  <div class="card">
+    <h3>สถานี N.1 (เมืองน่าน)</h3>
+    <div class="value" id="wl-n1">กำลังโหลด...</div>
+    <div class="status" id="status-n1">-</div>
+  </div>
+
+  <div class="card" style="border: 2px solid #0284c7;">
+    <h3>สะพานกองควายประชาพัฒนา</h3>
+    <div class="value" id="wl-bridge">กำลังโหลด...</div>
+    <div class="status" id="status-bridge">-</div>
+  </div>
+
+  <div class="card">
+    <h3>อัปเดตล่าสุด</h3>
+    <div class="value" id="last-update">-</div>
+    <button onclick="loadData()">รีเฟรชทันที</button>
+  </div>
+</div>
+    
   <div id="map"></div>
 
   <footer>
