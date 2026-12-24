@@ -8,39 +8,83 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19
 }).addTo(map);
 
-// หมุดตำแหน่งสำคัญ
 L.marker(CENTER).addTo(map)
   .bindPopup("<b>ตำบลกองควาย</b><br>แม่น้ำน่านไหลผ่านกลางตำบล");
 
 L.marker([18.69, 100.76]).addTo(map)
   .bindPopup("สะพานกองควายประชาพัฒนา");
 
-let floodLayer = null;
-let prevN64 = null;
-let prevN1 = null;
+let prevData = {
+  n64: null,
+  n1: null
+};
 
-function getStatusClass(level, text) {
-  if (text && text.includes("ล้นตลิ่ง")) return "overbank";
-  if (level >= 5) return "overbank";
-  if (level >= 4) return "critical";
-  if (level >= 3) return "warning";
-  if (level >= 2) return "watch";
-  return "normal";
-}
+function formatStation(d, prev) {
+  if (!d) return null;
 
-function getStatusText(level, text) {
-  if (text && text.includes("ล้นตลิ่ง")) return "ล้นตลิ่ง";
-  const mapStatus = {1:"ปกติ", 2:"เฝ้าระวัง", 3:"เตือนภัย", 4:"วิกฤต", 5:"ล้นตลิ่ง"};
-  return mapStatus[level] || "ไม่ทราบ";
-}
+  const st = d.station || {};
+  const name = st.tele_station_name?.th || "ไม่ทราบชื่อ";
+  
+  // ระดับน้ำ (ใช้ gauge height ถ้ามี ไม่งั้นใช้ msl)
+  let level = parseFloat(d.waterlevel_m);
+  if (isNaN(level)) level = parseFloat(d.waterlevel_msl);
 
-function showAlert(message) {
-  const alertBox = document.getElementById("alert-box");
-  if (alertBox) {
-    alertBox.textContent = message;
-    alertBox.style.display = "block";
-    setTimeout(() => alertBox.style.display = "none", 10000);
+  // ระดับตลิ่ง
+  const bank = parseFloat(st.min_bank) || parseFloat(st.left_bank) || parseFloat(st.right_bank) || null;
+
+  // คำนวณต่ำกว่า/สูงกว่าตลิ่ง (ซม.)
+  let bankText = "";
+  if (bank !== null && !isNaN(level)) {
+    const diffCm = Math.round((bank - level) * 100);
+    if (diffCm > 0) {
+      bankText = `ต่ำกว่าตลิ่ง ${diffCm} ซม.`;
+    } else if (diffCm < 0) {
+      bankText = `สูงกว่าตลิ่ง ${Math.abs(diffCm)} ซม.`;
+    } else {
+      bankText = "ระดับตลิ่งพอดี";
+    }
   }
+
+  // เทียบกับค่าก่อนหน้า
+  let changeText = "";
+  if (prev !== null && !isNaN(level)) {
+    const changeCm = Math.round((level - prev) * 100);
+    if (changeCm > 0) changeText = `เทียบก่อนหน้า +${changeCm} ซม.`;
+    else if (changeCm < 0) changeText = `เทียบก่อนหน้า ${changeCm} ซม.`;
+    else changeText = `เทียบก่อนหน้า +0 ซม.`;
+  }
+
+  // เวลา
+  const time = d.waterlevel_datetime ? d.waterlevel_datetime.slice(11, 16) + " น." : "";
+
+  return {
+    name,
+    level: isNaN(level) ? "-" : level.toFixed(2),
+    bank: bank !== null ? bank.toFixed(2) : "-",
+    bankText,
+    changeText,
+    time,
+    rawLevel: level
+  };
+}
+
+function renderStation(idPrefix, info) {
+  if (!info) {
+    document.getElementById(`wl-${idPrefix}`).innerHTML = "ไม่พบข้อมูล";
+    document.getElementById(`status-${idPrefix}`).textContent = "-";
+    return;
+  }
+
+  document.getElementById(`wl-${idPrefix}`).innerHTML = `
+    <div style="font-size:1.5rem;font-weight:700;">ระดับ ${info.level} ม.</div>
+    <div style="font-size:0.95rem;margin-top:4px;">ตลิ่ง ${info.bank} ม.</div>
+    <div style="font-size:0.9rem;color:#b45309;margin-top:2px;">${info.bankText}</div>
+  `;
+
+  document.getElementById(`status-${idPrefix}`).innerHTML = `
+    <div>${info.changeText}</div>
+    <div style="font-size:0.85rem;margin-top:2px;">เวลา ${info.time}</div>
+  `;
 }
 
 async function loadData() {
@@ -59,70 +103,59 @@ async function loadData() {
       const lat = parseFloat(st.tele_station_lat);
       const lon = parseFloat(st.tele_station_long);
 
-      // ===== N.64 บ้านผาขวาง (ต้นน้ำ) =====
+      // N.64
       if (code === "N.64" || name.includes("ผาขวาง")) {
         n64 = d;
       }
 
-      // ===== N.1 เมืองน่าน =====
-      // กรองเข้ม: ต้องอยู่ในพื้นที่เมืองน่าน + ชื่อเกี่ยวข้อง
-      const isInNanCity = lat > 18.76 && lat < 18.82 && lon > 100.76 && lon < 100.80;
-      const nameMatch = name.includes("ป่าไม้") || 
-                        name.includes("พัฒนาภาคเหนือ") || 
-                        name.includes("สะพานพัฒนา") ||
-                        name.includes("เมืองน่าน") ||
-                        name.includes("ในเวียง");
-
-      if ((code === "N.1" || code === "N1") && isInNanCity) {
-        n1 = d;
-      } else if (isInNanCity && nameMatch) {
-        n1 = d;
+      // N.1 - เน้นชื่อ "ป่าไม้" หรือ "พัฒนาภาคเหนือ"
+      if (
+        (code === "N.1" || code === "N1") ||
+        name.includes("ป่าไม้") ||
+        name.includes("พัฒนาภาคเหนือ") ||
+        name.includes("สะพานพัฒนา")
+      ) {
+        // กรองเฉพาะพื้นที่เมืองน่าน
+        if (lat > 18.76 && lat < 18.83 && lon > 100.75 && lon < 100.81) {
+          n1 = d;
+        }
       }
     }
 
-    // แสดงผล N.64
-    if (n64) {
-      const wl = parseFloat(n64.waterlevel_msl);
-      const stationName = n64.station?.tele_station_name?.th || "N.64";
-      document.getElementById("wl-n64").textContent = wl.toFixed(2) + " ม.รทก.";
-      document.getElementById("status-n64").textContent = getStatusText(n64.situation_level, n64.diff_wl_bank_text);
-      document.getElementById("status-n64").className = "status " + getStatusClass(n64.situation_level, n64.diff_wl_bank_text);
-      
-      // แสดงชื่อสถานีจริงใน console เพื่อตรวจสอบ
-      console.log("N.64 matched:", stationName, wl);
+    // จัดรูปแบบและแสดงผล
+    const info64 = formatStation(n64, prevData.n64);
+    const info1 = formatStation(n1, prevData.n1);
 
-      if (prevN64 !== null && (wl - prevN64) > 0.25) {
-        showAlert(`N.64 ขึ้นเร็ว! +${(wl - prevN64).toFixed(2)} ม. (${stationName})`);
-      }
-      prevN64 = wl;
-    } else {
-      document.getElementById("wl-n64").textContent = "ไม่พบข้อมูล";
-    }
+    renderStation("n64", info64);
+    renderStation("n1", info1);
 
-    // แสดงผล N.1
-    if (n1) {
-      const wl = parseFloat(n1.waterlevel_msl);
-      const stationName = n1.station?.tele_station_name?.th || "N.1";
-      document.getElementById("wl-n1").textContent = wl.toFixed(2) + " ม.รทก.";
-      document.getElementById("status-n1").textContent = getStatusText(n1.situation_level, n1.diff_wl_bank_text);
-      document.getElementById("status-n1").className = "status " + getStatusClass(n1.situation_level, n1.diff_wl_bank_text);
-      
-      console.log("N.1 matched:", stationName, wl);
-
-      if (prevN1 !== null && (wl - prevN1) > 0.25) {
-        showAlert(`N.1 ขึ้นเร็ว! +${(wl - prevN1).toFixed(2)} ม. (${stationName})`);
-      }
-      prevN1 = wl;
-    } else {
-      document.getElementById("wl-n1").textContent = "ไม่พบข้อมูล";
-    }
+    // เก็บค่าไว้เทียบรอบหน้า
+    if (info64) prevData.n64 = info64.rawLevel;
+    if (info1) prevData.n1 = info1.rawLevel;
 
     document.getElementById("last-update").textContent = new Date().toLocaleString("th-TH");
+
+    // แจ้งเตือนถ้าใกล้ตลิ่ง
+    if (info64 && info64.bankText.includes("สูงกว่าตลิ่ง")) {
+      showAlert("น้ำ N.64 สูงกว่าตลิ่งแล้ว!");
+    }
+    if (info1 && info1.bankText.includes("สูงกว่าตลิ่ง")) {
+      showAlert("น้ำ N.1 สูงกว่าตลิ่งแล้ว!");
+    }
 
   } catch (err) {
     console.error(err);
     document.getElementById("wl-n64").textContent = "เกิดข้อผิดพลาด";
     document.getElementById("wl-n1").textContent = "เกิดข้อผิดพลาด";
+  }
+}
+
+function showAlert(msg) {
+  const box = document.getElementById("alert-box");
+  if (box) {
+    box.textContent = msg;
+    box.style.display = "block";
+    setTimeout(() => box.style.display = "none", 12000);
   }
 }
 
