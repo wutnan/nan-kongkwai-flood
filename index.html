@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เตือนภัยน้ำท่วม ตำบลกองควาย | อ.เมืองน่าน</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>ระบบเฝ้าระวังน้ำท่วม ตำบลกองควาย</h1>
+    <p>ข้อมูลเรียลไทม์จาก ThaiWater + แผนที่เตือนภัยชุมชน</p>
+  </header>
+
+  <div class="dashboard">
+    <div class="card" id="card-n64">
+      <h3>สถานี N.64 (บ้านผาขวาง)</h3>
+      <div class="value" id="wl-n64">กำลังโหลด...</div>
+      <div class="status" id="status-n64">-</div>
+    </div>
+    <div class="card" id="card-n1">
+      <h3>สถานี N.1 (เมืองน่าน)</h3>
+      <div class="value" id="wl-n1">กำลังโหลด...</div>
+      <div class="status" id="status-n1">-</div>
+    </div>
+    <div class="card">
+      <h3>อัปเดตล่าสุด</h3>
+      <div class="value" id="last-update">-</div>
+      <button onclick="loadData()">รีเฟรชทันที</button>
+    </div>
+  </div>
+
+  <div id="map"></div>
+
+  <footer>
+    ข้อมูลจาก ThaiWater (สสน.) และ OpenStreetMap | แบบจำลอง DIY ชุมชน
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
